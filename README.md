@@ -1,17 +1,48 @@
-# fatora
+# Fatora
 
-A new Flutter project.
+Aplicativo desenvolvido em **Flutter** para controlar e dividir contas de cartão de crédito entre várias pessoas.
 
-## Getting Started
+O Fatora nasceu para resolver um problema real: quando familiares e amigos usam o seu cartão, fica difícil saber quanto cada um deve em cada fatura. O app registra quem comprou, em qual cartão e em quantas parcelas — e mostra, mês a mês, quanto cabe a cada pessoa.
 
-This project is a starting point for a Flutter application.
+## Funcionalidades
 
-A few resources to get you started if this is your first Flutter project:
+- **Configuração inicial** guiada para cadastrar o primeiro cartão, com nome e dia de fechamento
+- **Registro de compras** informando quem usou o cartão, o valor, onde ou o que foi comprado e o cartão utilizado
+- **Compras à vista, parceladas ou assinatura mensal**, com até 48 parcelas
+- **Valor total ou valor da parcela**: informe do jeito que preferir que o app calcula o outro
+- **Começar da parcela**: cadastre compras que já estão no meio do parcelamento
+- **Sugestão automática de nomes** ao digitar quem usou o cartão, reaproveitando pessoas já cadastradas
+- **Resumo das faturas** por mês, agrupado por cartão e por pessoa, com o total de cada um
+- **Total por pessoas** no mês, somando os gastos de cada pessoa em todos os cartões
+- **Navegação entre meses** para ver faturas passadas e futuras, respeitando o dia de fechamento de cada cartão
+- **Histórico de compras** com busca por texto e exclusão deslizando, com opção de desfazer
+- **Gerenciamento de cartões**: adicionar, editar e excluir cartões (com desfazer), informando o melhor dia de compra
+- **Backup dos dados** com exportação e importação por texto, para guardar ou transferir entre aparelhos
+- **Persistência local** de compras e cartões no aparelho
+- **Tema claro e escuro** seguindo o sistema, com Material 3
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Tecnologias
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- [Flutter](https://flutter.dev) / Dart
+- Material 3
+- `shared_preferences` — persistência local de compras, cartões e backup
+- `intl` — formatação de moeda e datas em pt-BR
+- `flutter_localizations` — localização do app em português
+
+## Como rodar
+
+Pré-requisito: [Flutter SDK](https://docs.flutter.dev/get-started/install) instalado.
+
+```bash
+git clone https://github.com/obrunobsilva/fatora.git
+cd fatora
+flutter pub get
+flutter run
+```
+
+## Autor
+
+Desenvolvido por **Bruno Silva** — Flutter Developer | AI Engineer.
+
+- Instagram: [@obrunobsilva](https://instagram.com/obrunobsilva)
+- LinkedIn: [@obrunobsilva](https://www.linkedin.com/in/obrunobsilva)
