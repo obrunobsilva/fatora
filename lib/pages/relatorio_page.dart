@@ -29,6 +29,7 @@ class _RelatorioPageState extends State<RelatorioPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   DateTime _mesVisualizado = DateTime.now();
   Map<String, int> _fechamentoCartoes = {};
+  Map<String, int> _vencimentoCartoes = {};
   bool _carregando = true;
   bool _erro = false;
 
@@ -42,14 +43,18 @@ class _RelatorioPageState extends State<RelatorioPage> {
     try {
       final listaCartoes = await StorageService.obterConfiguracaoCartoes();
       final Map<String, int> mapaFechamentos = {};
+      final Map<String, int> mapaVencimentos = {};
       for (var c in listaCartoes) {
         final nome = c['nome'] as String;
-        final fechamento = (c['fechamento'] as num).toInt();
-        mapaFechamentos[chaveNome(nome)] = fechamento;
+        mapaFechamentos[chaveNome(nome)] =
+            StorageService.diaFechamentoCartao(c);
+        mapaVencimentos[chaveNome(nome)] =
+            StorageService.diaVencimentoCartao(c);
       }
       if (!mounted) return;
       setState(() {
         _fechamentoCartoes = mapaFechamentos;
+        _vencimentoCartoes = mapaVencimentos;
         _carregando = false;
         _erro = false;
       });
@@ -63,8 +68,19 @@ class _RelatorioPageState extends State<RelatorioPage> {
     }
   }
 
+  /// Vencimento da fatura do mês visualizado neste cartão (dd/MM).
+  String _vencimentoTexto(String nomeCartao) {
+    final vencimento = CompraModel.vencimentoFatura(
+      _mesVisualizado,
+      _obterDiaFechamento(nomeCartao),
+      _vencimentoCartoes[chaveNome(nomeCartao)] ?? 16,
+    );
+    return DateFormat('dd/MM').format(vencimento);
+  }
+
   int _obterDiaFechamento(String nomeCartao) {
-    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 10;
+    // 9 = equivalente ao antigo "melhor dia" 10, para cartão não encontrado.
+    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 9;
   }
 
   @override
@@ -334,6 +350,15 @@ class _RelatorioPageState extends State<RelatorioPage> {
                                       ),
                                     ),
                                   ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Fecha dia ${_obterDiaFechamento(cartao)} • '
+                                  'Vence ${_vencimentoTexto(cartao)}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: theme.colorScheme.secondary,
+                                  ),
                                 ),
                                 const Divider(height: 24, thickness: 0.5),
                                 ...parentesGasto.values.map((pessoa) {

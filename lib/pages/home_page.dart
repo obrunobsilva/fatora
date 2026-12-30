@@ -39,6 +39,7 @@ class _HomePageState extends State<HomePage> {
 
   bool _carregando = true;
   bool _erro = false;
+  bool _salvando = false;
 
   @override
   void initState() {
@@ -81,7 +82,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _salvarCompra() async {
+    if (_salvando) return;
     if (!_formKey.currentState!.validate()) return;
+    if (!_nomesCartoes.contains(_cartaoSelecionado)) {
+      mostrarAviso(context, 'Selecione um cartão.');
+      return;
+    }
 
     final centavosDigitados = lerCentavos(_valorController.text);
     if (centavosDigitados == null || centavosDigitados <= 0) {
@@ -111,7 +117,7 @@ class _HomePageState extends State<HomePage> {
       totalParcelas: parcelas,
       // Só vale para compra parcelada; à vista e assinatura começam na 1.
       parcelaInicial: (!_assinatura && _parcelasSelecionadas > 1)
-          ? _parcelaInicial
+          ? min(max(_parcelaInicial, 1), _parcelasSelecionadas)
           : 1,
       dataCompra: DateTime.now(),
     );
@@ -119,17 +125,20 @@ class _HomePageState extends State<HomePage> {
     final novaLista = [..._compras, nova];
     StorageService.ordenar(novaLista);
 
+    setState(() => _salvando = true);
     try {
       await StorageService.salvarCompras(novaLista);
     } catch (e) {
       debugPrint('Erro ao salvar compra: $e');
       if (!mounted) return;
+      setState(() => _salvando = false);
       mostrarAviso(context, 'Não foi possível salvar. Tente novamente.');
       return;
     }
     if (!mounted) return;
 
     setState(() {
+      _salvando = false;
       _compras = novaLista;
       _pessoaController.clear();
       _valorController.clear();
@@ -426,7 +435,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               child: ElevatedButton(
-                onPressed: _salvarCompra,
+                onPressed: _salvando ? null : _salvarCompra,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isDark
                       ? const Color(0xFF3A3A3C)
@@ -442,8 +451,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-                child: const Text(
-                  'Salvar Registro',
+                child: Text(
+                  _salvando ? 'Salvando...' : 'Salvar Registro',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,

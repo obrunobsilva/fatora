@@ -24,7 +24,8 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
   bool _erro = false;
 
   final TextEditingController _nomeController = TextEditingController();
-  final TextEditingController _diaController = TextEditingController();
+  final TextEditingController _fechamentoController = TextEditingController();
+  final TextEditingController _vencimentoController = TextEditingController();
 
   @override
   void initState() {
@@ -35,7 +36,8 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
   @override
   void dispose() {
     _nomeController.dispose();
-    _diaController.dispose();
+    _fechamentoController.dispose();
+    _vencimentoController.dispose();
     super.dispose();
   }
 
@@ -82,7 +84,16 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
     final editando = indice != null;
     final original = editando ? _cartoes[indice] : null;
     _nomeController.text = (original?['nome'] as String?) ?? '';
-    _diaController.text = original == null ? '' : '${original['fechamento']}';
+    // Fechamento 0 só vem de dado antigo: pede o dia real ao editar.
+    final fechamentoAtual = original == null
+        ? 0
+        : StorageService.diaFechamentoCartao(original);
+    _fechamentoController.text = fechamentoAtual == 0
+        ? ''
+        : '$fechamentoAtual';
+    _vencimentoController.text = original == null
+        ? ''
+        : '${StorageService.diaVencimentoCartao(original)}';
     String? erro;
 
     await showDialog<void>(
@@ -100,18 +111,32 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
               ),
               const SizedBox(height: 12),
               TextField(
-                controller: _diaController,
+                controller: _fechamentoController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(2),
                 ],
                 decoration: const InputDecoration(
-                  labelText: 'Melhor dia de compra (1-31)',
+                  labelText: 'Dia de fechamento da fatura (1-31)',
                   helperText:
-                      'Primeiro dia em que a compra já entra na próxima fatura '
-                      '(o app do banco mostra). Se o mês for mais curto, vale o último dia.',
-                  helperMaxLines: 4,
+                      'Compra depois desse dia entra na fatura do mês '
+                      'seguinte; no dia do fechamento, ainda entra na atual.',
+                  helperMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _vencimentoController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Dia de vencimento da fatura (1-31)',
+                  helperText: 'Dia de pagar a fatura (o app do banco mostra).',
+                  helperMaxLines: 2,
                 ),
               ),
               if (erro != null) ...[
@@ -131,10 +156,19 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
             TextButton(
               onPressed: () async {
                 final nome = limparNome(_nomeController.text);
-                final dia = int.tryParse(_diaController.text);
-                if (nome.isEmpty || dia == null || dia < 1 || dia > 31) {
+                final fechamento = int.tryParse(_fechamentoController.text);
+                final vencimento = int.tryParse(_vencimentoController.text);
+                if (nome.isEmpty ||
+                    fechamento == null ||
+                    fechamento < 1 ||
+                    fechamento > 31 ||
+                    vencimento == null ||
+                    vencimento < 1 ||
+                    vencimento > 31) {
                   setDialog(
-                    () => erro = 'Informe o nome e um dia entre 1 e 31.',
+                    () => erro =
+                        'Informe o nome, o fechamento e o vencimento '
+                        '(dias entre 1 e 31).',
                   );
                   return;
                 }
@@ -148,7 +182,7 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
                   return;
                 }
                 Navigator.pop(dialogContext);
-                await _aplicarCartao(indice, nome, dia);
+                await _aplicarCartao(indice, nome, fechamento, vencimento);
               },
               child: const Text('SALVAR'),
             ),
@@ -158,13 +192,23 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
     );
   }
 
-  Future<void> _aplicarCartao(int? indice, String nome, int dia) async {
+  Future<void> _aplicarCartao(
+    int? indice,
+    String nome,
+    int diaFechamento,
+    int diaVencimento,
+  ) async {
+    final cartao = <String, dynamic>{
+      'nome': nome,
+      'diaFechamento': diaFechamento,
+      'diaVencimento': diaVencimento,
+    };
     setState(() {
       if (indice == null) {
-        _cartoes.add({'nome': nome, 'fechamento': dia});
+        _cartoes.add(cartao);
       } else {
         final antigo = _cartoes[indice]['nome'] as String;
-        _cartoes[indice] = {'nome': nome, 'fechamento': dia};
+        _cartoes[indice] = cartao;
         if (nome != antigo) {
           // As compras guardam o nome do cartão: renomeia junto.
           _compras = _compras
@@ -326,6 +370,7 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
         ),
       ),
     );
+    controller.dispose();
     if (texto == null || texto.trim().isEmpty) return;
 
     try {
@@ -421,6 +466,16 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
     );
   }
 
+  String _resumoCartao(Map<String, dynamic> item) {
+    final fechamento = StorageService.diaFechamentoCartao(item);
+    final vencimento = StorageService.diaVencimentoCartao(item);
+    if (fechamento == 0) {
+      return 'Fecha no fim do mês anterior • Vence dia $vencimento';
+    }
+    return 'Fecha dia $fechamento • Vence dia $vencimento — '
+        'compras depois do dia $fechamento vão pra próxima fatura';
+  }
+
   Widget _corpo(ThemeData theme, bool isDark) {
     if (_carregando) return const Center(child: CircularProgressIndicator());
     if (_erro) {
@@ -507,7 +562,7 @@ class _GerenciarCartoesPageState extends State<GerenciarCartoesPage> {
                 ),
               ),
               subtitle: Text(
-                'Compras a partir do dia ${item['fechamento']} vão pra próxima fatura',
+                _resumoCartao(item),
                 style: TextStyle(color: theme.colorScheme.secondary),
               ),
               trailing: Icon(

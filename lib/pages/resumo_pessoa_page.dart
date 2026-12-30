@@ -44,8 +44,8 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
       final Map<String, int> mapaFechamentos = {};
       for (var c in listaCartoes) {
         final nome = c['nome'] as String;
-        final fechamento = (c['fechamento'] as num).toInt();
-        mapaFechamentos[chaveNome(nome)] = fechamento;
+        mapaFechamentos[chaveNome(nome)] =
+            StorageService.diaFechamentoCartao(c);
       }
       if (!mounted) return;
       setState(() {
@@ -64,7 +64,8 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
   }
 
   int _obterDiaFechamento(String nomeCartao) {
-    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 10;
+    // 9 = equivalente ao antigo "melhor dia" 10, para cartão não encontrado.
+    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 9;
   }
 
   @override

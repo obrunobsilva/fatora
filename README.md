@@ -6,7 +6,7 @@ O Fatora nasceu para resolver um problema real: quando familiares e amigos usam 
 
 ## Funcionalidades
 
-- **Configuração inicial** guiada para cadastrar o primeiro cartão, com nome e melhor dia de compra
+- **Configuração inicial** guiada para cadastrar o primeiro cartão, com nome, dia de fechamento e dia de vencimento da fatura
 - **Registro de compras** informando quem usou o cartão, o valor, onde ou o que foi comprado e o cartão utilizado
 - **Compras à vista, parceladas ou assinatura mensal**, com até 48 parcelas
 - **Valor total ou valor da parcela**: informe do jeito que preferir que o app calcula o outro
@@ -14,9 +14,9 @@ O Fatora nasceu para resolver um problema real: quando familiares e amigos usam 
 - **Sugestão automática de nomes** ao digitar quem usou o cartão, reaproveitando pessoas já cadastradas
 - **Resumo das faturas** por mês, agrupado por cartão e por pessoa, com o total de cada um
 - **Total por pessoas** no mês, somando os gastos de cada pessoa em todos os cartões
-- **Navegação entre meses** para ver faturas passadas e futuras, respeitando o melhor dia de compra de cada cartão (compras a partir desse dia caem na fatura seguinte)
+- **Navegação entre meses** para ver faturas passadas e futuras, respeitando o dia de fechamento de cada cartão (compras depois do fechamento caem na fatura seguinte), com o vencimento de cada fatura
 - **Histórico de compras** com busca por texto e exclusão deslizando, com opção de desfazer
-- **Gerenciamento de cartões**: adicionar, editar e excluir cartões (com desfazer), informando o melhor dia de compra
+- **Gerenciamento de cartões**: adicionar, editar e excluir cartões (com desfazer), informando o dia de fechamento e o dia de vencimento da fatura
 - **Backup dos dados** com exportação e importação por texto, para guardar ou transferir entre aparelhos
 - **Persistência local** de compras e cartões no aparelho
 - **Tema claro e escuro** seguindo o sistema, com Material 3

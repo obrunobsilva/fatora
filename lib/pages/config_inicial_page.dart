@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/storage_service.dart';
+import '../utils/formatadores.dart';
 import 'home_page.dart';
 
 class ConfigInicialPage extends StatefulWidget {
@@ -14,11 +15,13 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
   final _formKey = GlobalKey<FormState>();
   final _nomeController = TextEditingController();
   final _fechamentoController = TextEditingController();
+  final _vencimentoController = TextEditingController();
 
   @override
   void dispose() {
     _nomeController.dispose();
     _fechamentoController.dispose();
+    _vencimentoController.dispose();
     super.dispose();
   }
 
@@ -28,14 +31,24 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
     }
 
     final int? diaFechamento = int.tryParse(_fechamentoController.text.trim());
-    if (diaFechamento == null || diaFechamento < 1 || diaFechamento > 31) {
+    final int? diaVencimento = int.tryParse(_vencimentoController.text.trim());
+    if (diaFechamento == null ||
+        diaFechamento < 1 ||
+        diaFechamento > 31 ||
+        diaVencimento == null ||
+        diaVencimento < 1 ||
+        diaVencimento > 31) {
       return;
     }
 
     FocusScope.of(context).unfocus();
 
     final List<Map<String, dynamic>> cartaoInicial = [
-      {'nome': _nomeController.text.trim(), 'fechamento': diaFechamento},
+      {
+        'nome': limparNome(_nomeController.text),
+        'diaFechamento': diaFechamento,
+        'diaVencimento': diaVencimento,
+      },
     ];
 
     await StorageService.salvarConfiguracaoCartoes(cartaoInicial);
@@ -161,7 +174,7 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Melhor dia de compra',
+                  'Dia de fechamento da fatura',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -178,9 +191,77 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
                   child: TextFormField(
                     controller: _fechamentoController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
                     style: TextStyle(color: theme.colorScheme.primary),
                     decoration: InputDecoration(
-                      hintText: 'Compras a partir desse dia vão pra próxima fatura',
+                      hintText: 'Ex: 10 — compras depois desse dia vão pra próxima fatura',
+                      hintStyle: TextStyle(
+                        color: theme.colorScheme.secondary.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                      filled: true,
+                      fillColor: theme.colorScheme.surface,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: isDark ? Colors.white10 : Colors.black12,
+                          width: 1,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.primary,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    validator: (val) {
+                      if (val == null || val.trim().isEmpty) {
+                        return 'Obrigatório';
+                      }
+                      final dia = int.tryParse(val.trim());
+                      if (dia == null || dia < 1 || dia > 31) {
+                        return 'Digite um dia válido (1 a 31)';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Dia de vencimento da fatura',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: profundidadeSutil,
+                  ),
+                  child: TextFormField(
+                    controller: _vencimentoController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    style: TextStyle(color: theme.colorScheme.primary),
+                    decoration: InputDecoration(
+                      hintText: 'Ex: 17 — dia de pagar a fatura',
                       hintStyle: TextStyle(
                         color: theme.colorScheme.secondary.withValues(
                           alpha: 0.6,

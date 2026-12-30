@@ -34,23 +34,24 @@ class _HistoricoPageState extends State<HistoricoPage> {
   final TextEditingController _buscaController = TextEditingController();
   String _textoBusca = '';
 
-  // Dia de corte (melhor dia de compra) de cada cartão, pela chave do nome.
-  Map<String, int> _cortes = {};
+  // Dia de fechamento de cada cartão, pela chave do nome.
+  Map<String, int> _fechamentos = {};
 
   @override
   void initState() {
     super.initState();
-    _carregarCortes();
+    _carregarFechamentos();
   }
 
-  Future<void> _carregarCortes() async {
+  Future<void> _carregarFechamentos() async {
     try {
       final cartoes = await StorageService.obterConfiguracaoCartoes();
       if (!mounted) return;
       setState(() {
-        _cortes = {
+        _fechamentos = {
           for (final c in cartoes)
-            chaveNome(c['nome'] as String): c['fechamento'] as int,
+            chaveNome(c['nome'] as String):
+                StorageService.diaFechamentoCartao(c),
         };
       });
     } catch (e) {
@@ -58,7 +59,8 @@ class _HistoricoPageState extends State<HistoricoPage> {
     }
   }
 
-  int _corteDoCartao(String nome) => _cortes[chaveNome(nome)] ?? 10;
+  int _fechamentoDoCartao(String nome) =>
+      _fechamentos[chaveNome(nome)] ?? 9;
 
   @override
   void dispose() {
@@ -334,7 +336,7 @@ class _HistoricoPageState extends State<HistoricoPage> {
                                 subtitle: Padding(
                                   padding: const EdgeInsets.only(top: 4.0),
                                   child: Text(
-                                    '${item.local} • ${item.rotuloParcelaNoMes(DateTime.now(), _corteDoCartao(item.cartao))}',
+                                    '${item.local} • ${item.rotuloParcelaNoMes(DateTime.now(), _fechamentoDoCartao(item.cartao))}',
                                     style: TextStyle(
                                       color: theme.colorScheme.secondary
                                           .withValues(alpha: 0.7),

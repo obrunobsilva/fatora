@@ -10,18 +10,92 @@ class StorageService {
   static const String _keyConfigurado = 'fatora_configurado_key';
   static const String _keyCartoesLista = 'fatora_cartoes_lista_key';
   static const String _keyVersao = 'fatora_schema_versao';
-  static const int _versaoAtual = 2;
+  static const int _versaoAtual = 3;
 
   // ---------------------------------------------------------------
-  // Migração v1 -> v2 (roda uma vez, no main)
+  // Migração (roda uma vez, no main)
   // ---------------------------------------------------------------
 
-  /// Converte os dados antigos preservando o comportamento atual do app:
-  /// - cartões com "fechamento" > 10 eram tratados como vencimento
-  ///   (fechamento = valor - 10); o valor já é convertido aqui;
-  /// - valores em reais (double) viram centavos (int);
-  /// - nomes de pessoas e de cartões são unificados (Maria = maria);
-  /// - guarda uma cópia dos dados originais em chaves *_backup_v1.
+  /// Vencimento estimado para cartão antigo que não tinha esse dado:
+  /// 7 dias depois do fechamento, virando o mês se passar do dia 31.
+  /// É só um ponto de partida; a pessoa ajusta em "Meus cartões".
+  static int _vencimentoPadrao(int diaFechamento) =>
+      ((diaFechamento + 6) % 31) + 1;
+
+  /// Converte um cartão de qualquer versão para o formato atual:
+  /// {'nome', 'diaFechamento', 'diaVencimento'}.
+  ///
+  /// Formatos antigos guardavam só 'fechamento', que era o "melhor dia de
+  /// compra" (primeiro dia que já caía na próxima fatura) — ou seja,
+  /// fechamento + 1. Na v1, valor acima de 10 era na verdade o dia de
+  /// vencimento (fechamento = valor - 11). A conversão mantém em qual
+  /// fatura cada compra cai, exceto compra no último dia de mês curto com
+  /// "melhor dia" 29-31, que agora fica na fatura atual (o fechamento vale
+  /// o último dia do mês, como no banco). O vencimento é estimado quando
+  /// não existia. Lança FormatException se o cartão for inválido.
+  static Map<String, dynamic> normalizarCartao(
+    Map<String, dynamic> cartao, {
+    int versao = _versaoAtual,
+  }) {
+    final nome = cartao['nome'];
+    if (nome is! String || nome.trim().isEmpty) {
+      throw const FormatException('Cartão inválido');
+    }
+    int diaFechamento;
+    int diaVencimento;
+    if (versao >= 3) {
+      final f = cartao['diaFechamento'];
+      final v = cartao['diaVencimento'];
+      if (f is! num || v is! num) {
+        throw const FormatException('Cartão inválido');
+      }
+      diaFechamento = f.toInt();
+      diaVencimento = v.toInt();
+    } else {
+      final bruto = cartao['fechamento'];
+      if (bruto is! num) throw const FormatException('Cartão inválido');
+      final valor = bruto.toInt();
+      if (versao == 1 && valor > 10) {
+        diaVencimento = valor;
+        diaFechamento = valor - 11;
+      } else {
+        diaFechamento = valor - 1;
+        diaVencimento = _vencimentoPadrao(diaFechamento);
+      }
+    }
+    // Fechamento 0 só aparece vindo de dado antigo ("melhor dia" = 1).
+    if (diaFechamento < 0 ||
+        diaFechamento > 31 ||
+        diaVencimento < 1 ||
+        diaVencimento > 31) {
+      throw const FormatException('Cartão inválido');
+    }
+    return <String, dynamic>{
+      'nome': limparNome(nome),
+      'diaFechamento': diaFechamento,
+      'diaVencimento': diaVencimento,
+    };
+  }
+
+  /// Dia de fechamento de um cartão já normalizado (ou antigo, por segurança).
+  static int diaFechamentoCartao(Map<String, dynamic> cartao) =>
+      normalizarCartao(
+        cartao,
+        versao: cartao.containsKey('diaFechamento') ? 3 : 2,
+      )['diaFechamento'] as int;
+
+  /// Dia de vencimento de um cartão já normalizado (ou antigo, por segurança).
+  static int diaVencimentoCartao(Map<String, dynamic> cartao) =>
+      normalizarCartao(
+        cartao,
+        versao: cartao.containsKey('diaFechamento') ? 3 : 2,
+      )['diaVencimento'] as int;
+
+  /// Atualiza os dados antigos preservando o comportamento do app:
+  /// - v1 -> v2: valores em reais viram centavos e nomes são unificados;
+  /// - v2 -> v3: cartão ganha diaFechamento/diaVencimento (ver
+  ///   [normalizarCartao]), sem mudar em qual fatura as compras caem;
+  /// - guarda cópia dos dados originais em chaves *_backup_v1/_v2.
   static Future<void> migrar() async {
     final prefs = await SharedPreferences.getInstance();
     final versao = prefs.getInt(_keyVersao) ?? 1;
@@ -30,29 +104,29 @@ class StorageService {
     try {
       final comprasBruto = prefs.getString(_keyCompras);
       final cartoesBruto = prefs.getString(_keyCartoesLista);
-
+      final sufixo = versao == 1 ? '_backup_v1' : '_backup_v2';
       if (comprasBruto != null) {
-        await prefs.setString('${_keyCompras}_backup_v1', comprasBruto);
+        await prefs.setString('$_keyCompras$sufixo', comprasBruto);
       }
       if (cartoesBruto != null) {
-        await prefs.setString('${_keyCartoesLista}_backup_v1', cartoesBruto);
+        await prefs.setString('$_keyCartoesLista$sufixo', cartoesBruto);
       }
 
       // Tudo é calculado em memória primeiro; só depois grava.
       List<Map<String, dynamic>>? cartoesNovos;
       if (cartoesBruto != null) {
-        cartoesNovos = (jsonDecode(cartoesBruto) as List).map((item) {
-          final c = Map<String, dynamic>.from(item as Map);
-          final f = (c['fechamento'] as num).toInt();
-          return <String, dynamic>{
-            'nome': c['nome'],
-            'fechamento': f > 10 ? f - 10 : f,
-          };
-        }).toList();
+        cartoesNovos = (jsonDecode(cartoesBruto) as List)
+            .map(
+              (item) => normalizarCartao(
+                Map<String, dynamic>.from(item as Map),
+                versao: versao,
+              ),
+            )
+            .toList();
       }
 
       List<CompraModel>? comprasNovas;
-      if (comprasBruto != null) {
+      if (comprasBruto != null && versao == 1) {
         final compras = (jsonDecode(comprasBruto) as List)
             .map(
               (e) => CompraModel.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -121,7 +195,10 @@ class StorageService {
     List<Map<String, dynamic>> cartoes,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyCartoesLista, jsonEncode(cartoes));
+    await prefs.setString(
+      _keyCartoesLista,
+      jsonEncode(cartoes.map((c) => normalizarCartao(c)).toList()),
+    );
     await prefs.setBool(_keyConfigurado, true);
   }
 
@@ -130,15 +207,20 @@ class StorageService {
     return prefs.getBool(_keyConfigurado) ?? false;
   }
 
-  /// Cada cartão: {'nome': String, 'fechamento': int}.
-  /// "fechamento" = melhor dia de compra (primeiro dia que cai na próxima fatura).
+  /// Cada cartão: {'nome': String, 'diaFechamento': int, 'diaVencimento': int}.
+  /// Compra depois do dia de fechamento cai na fatura do mês seguinte.
+  /// Cartão em formato antigo é convertido na leitura, por segurança.
   static Future<List<Map<String, dynamic>>> obterConfiguracaoCartoes() async {
     final prefs = await SharedPreferences.getInstance();
     final texto = prefs.getString(_keyCartoesLista);
     if (texto == null) return [];
-    return (jsonDecode(texto) as List)
-        .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
+    return (jsonDecode(texto) as List).map((item) {
+      final c = Map<String, dynamic>.from(item as Map);
+      return normalizarCartao(
+        c,
+        versao: c.containsKey('diaFechamento') ? 3 : 2,
+      );
+    }).toList();
   }
 
   // ---------------------------------------------------------------
@@ -214,21 +296,16 @@ class StorageService {
           versao > _versaoAtual) {
         throw const FormatException('Backup inválido');
       }
-      cartoes = (dados['cartoes'] as List).map((e) {
-        final c = Map<String, dynamic>.from(e as Map);
-        final nome = c['nome'];
-        final diaBruto = c['fechamento'];
-        if (nome is! String || nome.trim().isEmpty || diaBruto is! num) {
-          throw const FormatException('Cartão inválido');
-        }
-        // Backup v1 guardava o vencimento quando o valor passava de 10.
-        var dia = diaBruto.toInt();
-        if (versao == 1 && dia > 10) dia -= 10;
-        if (dia < 1 || dia > 31) {
-          throw const FormatException('Cartão inválido');
-        }
-        return <String, dynamic>{'nome': limparNome(nome), 'fechamento': dia};
-      }).toList();
+      // Backup v1/v2 é convertido para fechamento/vencimento
+      // (ver normalizarCartao).
+      cartoes = (dados['cartoes'] as List)
+          .map(
+            (e) => normalizarCartao(
+              Map<String, dynamic>.from(e as Map),
+              versao: versao,
+            ),
+          )
+          .toList();
       if (cartoes.isEmpty) throw const FormatException('Sem cartões');
       final chavesCartoes = cartoes.map((c) => chaveNome(c['nome'] as String));
       if (chavesCartoes.toSet().length != cartoes.length) {
