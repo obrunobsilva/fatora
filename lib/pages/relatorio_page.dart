@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/compra_model.dart';
 import '../components/menu_lateral.dart';
 import '../services/storage_service.dart';
+import '../utils/formatadores.dart';
 import 'home_page.dart';
 
 class RelatorioPage extends StatefulWidget {
@@ -29,6 +30,7 @@ class _RelatorioPageState extends State<RelatorioPage> {
   DateTime _mesVisualizado = DateTime.now();
   Map<String, int> _fechamentoCartoes = {};
   bool _carregando = true;
+  bool _erro = false;
 
   @override
   void initState() {
@@ -37,31 +39,58 @@ class _RelatorioPageState extends State<RelatorioPage> {
   }
 
   Future<void> _carregarPrazosCartoes() async {
-    final listaCartoes = await StorageService.obterConfiguracaoCartoes();
-    final Map<String, int> mapaFechamentos = {};
-    for (var c in listaCartoes) {
-      final nome = c['nome'] as String;
-      final fechamento = c['fechamento'] as int;
-      mapaFechamentos[nome.trim().toLowerCase()] = fechamento;
+    try {
+      final listaCartoes = await StorageService.obterConfiguracaoCartoes();
+      final Map<String, int> mapaFechamentos = {};
+      for (var c in listaCartoes) {
+        final nome = c['nome'] as String;
+        final fechamento = (c['fechamento'] as num).toInt();
+        mapaFechamentos[chaveNome(nome)] = fechamento;
+      }
+      if (!mounted) return;
+      setState(() {
+        _fechamentoCartoes = mapaFechamentos;
+        _carregando = false;
+        _erro = false;
+      });
+    } catch (e) {
+      debugPrint('Erro ao carregar cartões: $e');
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erro = true;
+      });
     }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _fechamentoCartoes = mapaFechamentos;
-      _carregando = false;
-    });
   }
 
   int _obterDiaFechamento(String nomeCartao) {
-    final chave = nomeCartao.trim().toLowerCase();
-    return _fechamentoCartoes[chave] ?? 10;
+    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 10;
   }
 
   @override
   Widget build(BuildContext context) {
     if (_carregando) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_erro) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Não foi possível carregar seus dados.'),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () {
+                  setState(() => _carregando = true);
+                  _carregarPrazosCartoes();
+                },
+                child: const Text('Tentar de novo'),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     final theme = Theme.of(context);
@@ -79,17 +108,19 @@ class _RelatorioPageState extends State<RelatorioPage> {
       return c.estaAtivaNoMes(_mesVisualizado, diaFech);
     }).toList();
 
-    final Map<String, Map<String, List<CompraModel>>> resumoAgrupado = {};
-
+    // Agrupa por chaveNome (sem acento/caixa), exibindo a primeira grafia.
+    final resumoAgrupado =
+        <String, ({String nome, Map<String, ({String nome, List<CompraModel> compras})> pessoas})>{};
     for (var compra in comprasDoMes) {
-      if (!resumoAgrupado.containsKey(compra.cartao)) {
-        resumoAgrupado[compra.cartao] = {};
-      }
-      final parente = compra.parente;
-      if (!resumoAgrupado[compra.cartao]!.containsKey(parente)) {
-        resumoAgrupado[compra.cartao]![parente] = [];
-      }
-      resumoAgrupado[compra.cartao]![parente]!.add(compra);
+      final cartao = resumoAgrupado.putIfAbsent(
+        chaveNome(compra.cartao),
+        () => (nome: limparNome(compra.cartao), pessoas: {}),
+      );
+      final pessoa = cartao.pessoas.putIfAbsent(
+        chaveNome(compra.parente),
+        () => (nome: limparNome(compra.parente), compras: <CompraModel>[]),
+      );
+      pessoa.compras.add(compra);
     }
 
     final List<BoxShadow> profundidadeSutil = [
@@ -252,13 +283,16 @@ class _RelatorioPageState extends State<RelatorioPage> {
                     )
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                      children: resumoAgrupado.keys.map((cartao) {
-                        final parentesGasto = resumoAgrupado[cartao]!;
-                        double totalCartao = 0;
-
-                        for (var listaCompras in parentesGasto.values) {
-                          for (var c in listaCompras) {
-                            totalCartao += c.valorParcela;
+                      children: resumoAgrupado.values.map((grupoCartao) {
+                        final cartao = grupoCartao.nome;
+                        final parentesGasto = grupoCartao.pessoas;
+                        var totalCartaoCentavos = 0;
+                        for (var pessoa in parentesGasto.values) {
+                          for (var c in pessoa.compras) {
+                            totalCartaoCentavos += c.valorParcelaCentavosNoMes(
+                              _mesVisualizado,
+                              _obterDiaFechamento(c.cartao),
+                            );
                           }
                         }
 
@@ -291,7 +325,9 @@ class _RelatorioPageState extends State<RelatorioPage> {
                                       ),
                                     ),
                                     Text(
-                                      currencyFormat.format(totalCartao),
+                                      currencyFormat.format(
+                                        totalCartaoCentavos / 100,
+                                      ),
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
@@ -300,13 +336,19 @@ class _RelatorioPageState extends State<RelatorioPage> {
                                   ],
                                 ),
                                 const Divider(height: 24, thickness: 0.5),
-                                ...parentesGasto.entries.map((entry) {
-                                  final nomeParente = entry.key;
-                                  final listaDeComprasDoParente = entry.value;
-                                  double totalDoParente =
+                                ...parentesGasto.values.map((pessoa) {
+                                  final nomeParente = pessoa.nome;
+                                  final listaDeComprasDoParente =
+                                      pessoa.compras;
+                                  final totalDoParenteCentavos =
                                       listaDeComprasDoParente.fold(
                                         0,
-                                        (s, c) => s + c.valorParcela,
+                                        (s, c) =>
+                                            s +
+                                            c.valorParcelaCentavosNoMes(
+                                              _mesVisualizado,
+                                              _obterDiaFechamento(c.cartao),
+                                            ),
                                       );
 
                                   return Column(
@@ -332,7 +374,7 @@ class _RelatorioPageState extends State<RelatorioPage> {
                                             ),
                                             Text(
                                               currencyFormat.format(
-                                                totalDoParente,
+                                                totalDoParenteCentavos / 100,
                                               ),
                                               style: const TextStyle(
                                                 fontSize: 15,
@@ -395,7 +437,11 @@ class _RelatorioPageState extends State<RelatorioPage> {
                                               ),
                                               Text(
                                                 currencyFormat.format(
-                                                  compra.valorParcela,
+                                                  compra.valorParcelaCentavosNoMes(
+                                                        _mesVisualizado,
+                                                        diaFech,
+                                                      ) /
+                                                      100,
                                                 ),
                                                 style: const TextStyle(
                                                   fontSize: 14,

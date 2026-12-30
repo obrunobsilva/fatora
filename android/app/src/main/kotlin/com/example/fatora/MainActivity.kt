@@ -1,4 +1,4 @@
-package com.example.fatora
+package com.sppectruz.fatora
 
 import io.flutter.embedding.android.FlutterActivity
 

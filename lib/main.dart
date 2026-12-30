@@ -10,6 +10,7 @@ final GlobalKey<ScaffoldMessengerState> messengerKey =
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await StorageService.migrar();
   final bool configurado = await StorageService.isConfigurado();
   runApp(
     FatoraApp(

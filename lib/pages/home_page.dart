@@ -90,12 +90,12 @@ class _HomePageState extends State<HomePage> {
     }
     FocusScope.of(context).unfocus();
 
-    // Parcelas só valem quando o switch "valor da parcela" está ligado.
-    final bool parcelado = !_assinatura && _porValorParcela;
+    // O switch só muda o que foi digitado: valor da parcela ou valor total.
+    // Nos dois casos o nº de parcelas escolhido vale.
     final parcelas = _assinatura
         ? CompraModel.tipoAssinatura
-        : (parcelado ? _parcelasSelecionadas : 1);
-    final totalCentavos = parcelado
+        : _parcelasSelecionadas;
+    final totalCentavos = (!_assinatura && _porValorParcela)
         ? centavosDigitados * _parcelasSelecionadas
         : centavosDigitados;
 
@@ -110,7 +110,7 @@ class _HomePageState extends State<HomePage> {
       cartao: _cartaoSelecionado,
       totalParcelas: parcelas,
       // Só vale para compra parcelada; à vista e assinatura começam na 1.
-      parcelaInicial: (parcelado && _parcelasSelecionadas > 1)
+      parcelaInicial: (!_assinatura && _parcelasSelecionadas > 1)
           ? _parcelaInicial
           : 1,
       dataCompra: DateTime.now(),
@@ -337,13 +337,7 @@ class _HomePageState extends State<HomePage> {
                 if (!_assinatura)
                   SwitchPadrao(
                     valor: _porValorParcela,
-                    onChanged: (v) => setState(() {
-                      _porValorParcela = v;
-                      if (!v) {
-                        _parcelasSelecionadas = 1;
-                        _parcelaInicial = 1;
-                      }
-                    }),
+                    onChanged: (v) => setState(() => _porValorParcela = v),
                   ),
               ],
             ),
@@ -397,7 +391,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-            if (!_assinatura && _porValorParcela) ...[
+            if (!_assinatura) ...[
               const SizedBox(height: 20),
               SeletorParcelas(
                 parcelas: _parcelasSelecionadas,

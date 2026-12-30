@@ -123,10 +123,17 @@ void main() {
   });
 
   group('dinheiro e JSON', () {
-    test('100,00 em 3x vira 33,33 por parcela', () {
+    test('100,00 em 3x: 33,33 + 33,33 + 33,34 fecha o total', () {
       final c = compra(DateTime(2027, 1, 5), parcelas: 3, centavos: 10000);
       expect(c.valorParcelaCentavos, 3333);
       expect(c.valorParcela, 33.33);
+      expect(c.valorParcelaCentavosDaParcela(1), 3333);
+      expect(c.valorParcelaCentavosDaParcela(3), 3334);
+      final soma = [1, 2, 3]
+          .map(c.valorParcelaCentavosDaParcela)
+          .reduce((a, b) => a + b);
+      expect(soma, 10000);
+      expect(c.valorParcelaCentavosNoMes(DateTime(2027, 3), 10), 3334);
     });
 
     test('lê o formato antigo (valorTotal em reais, sem parcelaInicial)', () {

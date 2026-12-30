@@ -197,53 +197,112 @@ class StorageService {
     });
   }
 
-  /// Substitui TODOS os dados atuais. Valida tudo antes de gravar.
+  /// Substitui TODOS os dados atuais. Valida tudo antes de gravar e, se a
+  /// gravação falhar no meio, restaura os dados anteriores.
   /// Lança FormatException se o texto não for um backup válido.
   /// Devolve quantas compras foram importadas.
   static Future<int> importarBackup(String texto) async {
     late final List<Map<String, dynamic>> cartoes;
-    late final List<CompraModel> compras;
+    late List<CompraModel> compras;
     try {
       final dados = jsonDecode(texto.trim());
+      final versao = dados is Map ? dados['versao'] : null;
       if (dados is! Map ||
           dados['app'] != 'fatora' ||
-          dados['versao'] != _versaoAtual) {
+          versao is! int ||
+          versao < 1 ||
+          versao > _versaoAtual) {
         throw const FormatException('Backup inválido');
       }
-      cartoes = (dados['cartoes'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      for (final c in cartoes) {
+      cartoes = (dados['cartoes'] as List).map((e) {
+        final c = Map<String, dynamic>.from(e as Map);
         final nome = c['nome'];
-        final dia = c['fechamento'];
-        if (nome is! String ||
-            nome.trim().isEmpty ||
-            dia is! int ||
-            dia < 1 ||
-            dia > 31) {
+        final diaBruto = c['fechamento'];
+        if (nome is! String || nome.trim().isEmpty || diaBruto is! num) {
           throw const FormatException('Cartão inválido');
         }
-      }
+        // Backup v1 guardava o vencimento quando o valor passava de 10.
+        var dia = diaBruto.toInt();
+        if (versao == 1 && dia > 10) dia -= 10;
+        if (dia < 1 || dia > 31) {
+          throw const FormatException('Cartão inválido');
+        }
+        return <String, dynamic>{'nome': limparNome(nome), 'fechamento': dia};
+      }).toList();
       if (cartoes.isEmpty) throw const FormatException('Sem cartões');
+      final chavesCartoes = cartoes.map((c) => chaveNome(c['nome'] as String));
+      if (chavesCartoes.toSet().length != cartoes.length) {
+        throw const FormatException('Cartão duplicado');
+      }
+
       compras = (dados['compras'] as List)
           .map((e) => CompraModel.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
+      final ids = <String>{};
+      for (final c in compras) {
+        final parcelasValidas =
+            c.ehAssinatura || (c.totalParcelas >= 1 && c.totalParcelas <= 48);
+        if (c.id.trim().isEmpty ||
+            !ids.add(c.id) ||
+            c.parente.trim().isEmpty ||
+            c.local.trim().isEmpty ||
+            c.valorTotalCentavos <= 0 ||
+            !parcelasValidas ||
+            c.parcelaInicial < 1 ||
+            (!c.ehAssinatura && c.parcelaInicial > c.totalParcelas) ||
+            (c.ehAssinatura && c.parcelaInicial != 1) ||
+            !chavesCartoes.contains(chaveNome(c.cartao))) {
+          throw const FormatException('Compra inválida');
+        }
+      }
+      compras = _unificarNomes(
+        compras,
+        cartoes.map((c) => c['nome'] as String).toList(),
+      );
     } on FormatException {
       rethrow;
     } catch (_) {
       throw const FormatException('Backup inválido');
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    // Cópia de segurança do que existia antes.
-    final atual = prefs.getString(_keyCompras);
-    if (atual != null) {
-      await prefs.setString('${_keyCompras}_antes_importar', atual);
-    }
-
     ordenar(compras);
-    await salvarConfiguracaoCartoes(cartoes);
-    await salvarCompras(compras);
+    final prefs = await SharedPreferences.getInstance();
+    final comprasAntes = prefs.getString(_keyCompras);
+    final cartoesAntes = prefs.getString(_keyCartoesLista);
+    final configuradoAntes = prefs.getBool(_keyConfigurado);
+    if (comprasAntes != null) {
+      await prefs.setString('${_keyCompras}_antes_importar', comprasAntes);
+    }
+    if (cartoesAntes != null) {
+      await prefs.setString('${_keyCartoesLista}_antes_importar', cartoesAntes);
+    }
+    try {
+      await prefs.setString(_keyCartoesLista, jsonEncode(cartoes));
+      await prefs.setString(
+        _keyCompras,
+        jsonEncode(compras.map((c) => c.toJson()).toList()),
+      );
+      await prefs.setBool(_keyConfigurado, true);
+      await prefs.setInt(_keyVersao, _versaoAtual);
+    } catch (_) {
+      // Volta ao estado anterior para não ficar metade importado.
+      if (comprasAntes == null) {
+        await prefs.remove(_keyCompras);
+      } else {
+        await prefs.setString(_keyCompras, comprasAntes);
+      }
+      if (cartoesAntes == null) {
+        await prefs.remove(_keyCartoesLista);
+      } else {
+        await prefs.setString(_keyCartoesLista, cartoesAntes);
+      }
+      if (configuradoAntes == null) {
+        await prefs.remove(_keyConfigurado);
+      } else {
+        await prefs.setBool(_keyConfigurado, configuradoAntes);
+      }
+      rethrow;
+    }
     return compras.length;
   }
 }

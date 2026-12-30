@@ -161,7 +161,7 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Dia do fechamento',
+                  'Melhor dia de compra',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -180,7 +180,7 @@ class _ConfigInicialPageState extends State<ConfigInicialPage> {
                     keyboardType: TextInputType.number,
                     style: TextStyle(color: theme.colorScheme.primary),
                     decoration: InputDecoration(
-                      hintText: 'Digite um dia entre 1 e 31...',
+                      hintText: 'Compras a partir desse dia vão pra próxima fatura',
                       hintStyle: TextStyle(
                         color: theme.colorScheme.secondary.withValues(
                           alpha: 0.6,

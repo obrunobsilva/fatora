@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/compra_model.dart';
 import '../components/menu_lateral.dart';
 import '../services/storage_service.dart';
+import '../utils/formatadores.dart';
 import 'home_page.dart';
 
 class ResumoPessoaPage extends StatefulWidget {
@@ -29,6 +30,7 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
   DateTime _mesVisualizado = DateTime.now();
   Map<String, int> _fechamentoCartoes = {};
   bool _carregando = true;
+  bool _erro = false;
 
   @override
   void initState() {
@@ -37,31 +39,58 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
   }
 
   Future<void> _carregarPrazosCartoes() async {
-    final listaCartoes = await StorageService.obterConfiguracaoCartoes();
-    final Map<String, int> mapaFechamentos = {};
-    for (var c in listaCartoes) {
-      final nome = c['nome'] as String;
-      final fechamento = c['fechamento'] as int;
-      mapaFechamentos[nome.trim().toLowerCase()] = fechamento;
+    try {
+      final listaCartoes = await StorageService.obterConfiguracaoCartoes();
+      final Map<String, int> mapaFechamentos = {};
+      for (var c in listaCartoes) {
+        final nome = c['nome'] as String;
+        final fechamento = (c['fechamento'] as num).toInt();
+        mapaFechamentos[chaveNome(nome)] = fechamento;
+      }
+      if (!mounted) return;
+      setState(() {
+        _fechamentoCartoes = mapaFechamentos;
+        _carregando = false;
+        _erro = false;
+      });
+    } catch (e) {
+      debugPrint('Erro ao carregar cartões: $e');
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erro = true;
+      });
     }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _fechamentoCartoes = mapaFechamentos;
-      _carregando = false;
-    });
   }
 
   int _obterDiaFechamento(String nomeCartao) {
-    final chave = nomeCartao.trim().toLowerCase();
-    return _fechamentoCartoes[chave] ?? 10;
+    return _fechamentoCartoes[chaveNome(nomeCartao)] ?? 10;
   }
 
   @override
   Widget build(BuildContext context) {
     if (_carregando) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_erro) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Não foi possível carregar seus dados.'),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () {
+                  setState(() => _carregando = true);
+                  _carregarPrazosCartoes();
+                },
+                child: const Text('Tentar de novo'),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     final theme = Theme.of(context);
@@ -79,13 +108,15 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
       return c.estaAtivaNoMes(_mesVisualizado, diaFech);
     }).toList();
 
-    final Map<String, List<CompraModel>> agrupadoPorPessoa = {};
+    // Agrupa por chaveNome (sem acento/caixa), exibindo a primeira grafia.
+    final agrupadoPorPessoa =
+        <String, ({String nome, List<CompraModel> compras})>{};
     for (var compra in comprasDoMes) {
-      final chavePessoa = compra.parente.trim();
-      if (!agrupadoPorPessoa.containsKey(chavePessoa)) {
-        agrupadoPorPessoa[chavePessoa] = [];
-      }
-      agrupadoPorPessoa[chavePessoa]!.add(compra);
+      final pessoa = agrupadoPorPessoa.putIfAbsent(
+        chaveNome(compra.parente),
+        () => (nome: limparNome(compra.parente), compras: <CompraModel>[]),
+      );
+      pessoa.compras.add(compra);
     }
 
     final listaPessoasOrdenada = agrupadoPorPessoa.keys.toList()..sort();
@@ -252,11 +283,18 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                       itemCount: listaPessoasOrdenada.length,
                       itemBuilder: (context, index) {
-                        final nomeParente = listaPessoasOrdenada[index];
-                        final comprasDaPessoa = agrupadoPorPessoa[nomeParente]!;
-                        double totalPessoa = comprasDaPessoa.fold(
+                        final pessoa =
+                            agrupadoPorPessoa[listaPessoasOrdenada[index]]!;
+                        final nomeParente = pessoa.nome;
+                        final comprasDaPessoa = pessoa.compras;
+                        final totalPessoaCentavos = comprasDaPessoa.fold(
                           0,
-                          (soma, c) => soma + c.valorParcela,
+                          (soma, c) =>
+                              soma +
+                              c.valorParcelaCentavosNoMes(
+                                _mesVisualizado,
+                                _obterDiaFechamento(c.cartao),
+                              ),
                         );
 
                         return Container(
@@ -288,7 +326,9 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
                                       ),
                                     ),
                                     Text(
-                                      currencyFormat.format(totalPessoa),
+                                      currencyFormat.format(
+                                        totalPessoaCentavos / 100,
+                                      ),
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
@@ -344,7 +384,11 @@ class _ResumoPessoaPageState extends State<ResumoPessoaPage> {
                                         ),
                                         Text(
                                           currencyFormat.format(
-                                            compra.valorParcela,
+                                            compra.valorParcelaCentavosNoMes(
+                                                  _mesVisualizado,
+                                                  diaFech,
+                                                ) /
+                                                100,
                                           ),
                                           style: const TextStyle(fontSize: 14),
                                         ),

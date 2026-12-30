@@ -33,11 +33,27 @@ class CompraModel {
 
   bool get ehAssinatura => totalParcelas == tipoAssinatura;
 
-  int get valorParcelaCentavos => ehAssinatura
+  /// Parcela comum (sem o resto). A diferença de centavos vai na última,
+  /// para a soma das parcelas fechar exatamente o total.
+  int get valorParcelaCentavos => (ehAssinatura || totalParcelas < 1)
       ? valorTotalCentavos
-      : (valorTotalCentavos / totalParcelas).round();
+      : valorTotalCentavos ~/ totalParcelas;
 
   double get valorParcela => valorParcelaCentavos / 100;
+
+  /// Valor da parcela de número [numero] (1..totalParcelas), em centavos.
+  int valorParcelaCentavosDaParcela(int numero) {
+    if (ehAssinatura || totalParcelas < 1) return valorTotalCentavos;
+    if (numero >= totalParcelas) {
+      return valorTotalCentavos -
+          valorParcelaCentavos * (totalParcelas - 1);
+    }
+    return valorParcelaCentavos;
+  }
+
+  /// Valor que cai no mês [mesAlvo], em centavos.
+  int valorParcelaCentavosNoMes(DateTime mesAlvo, int diaCorte) =>
+      valorParcelaCentavosDaParcela(calcularParcelaNoMes(mesAlvo, diaCorte));
 
   /// Quantos dias o mês tem (28, 29, 30 ou 31). Considera ano bissexto.
   static int diasNoMes(int ano, int mes) => DateTime(ano, mes + 1, 0).day;
